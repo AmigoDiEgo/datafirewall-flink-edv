@@ -11,7 +11,7 @@ import java.util.Set;
 public final class CacheBundleState implements Serializable {
 
     private static final long serialVersionUID = 1L;
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
     private final int schemaVersion;
     private final String compiledRulesVersion;
     private final String politicsVersion;
@@ -23,6 +23,12 @@ public final class CacheBundleState implements Serializable {
     private final Map<String, Boolean> filterFlags;
     private final Map<String, String> genderMapping;
     private final Map<String, String> typeDulMapping;
+    /**
+     * Rule dictionaries consumed by the {@code dict_exists}/{@code dict_value} check functions.
+     * Structure: {@code dictionaryCode -> JSON array of item_value objects}. Only active
+     * dictionaries and items are loaded upstream, so is_active filtering already happened.
+     */
+    private final Map<String, String> ruleDictionaries;
     private final String handler;
     private final String checksum;
 
@@ -38,7 +44,8 @@ public final class CacheBundleState implements Serializable {
             Map<String, Boolean> filterFlags,
             Map<String, String> genderMapping, 
             Map<String, String> typeDulMapping,
-            String handler, 
+            Map<String, String> ruleDictionaries,
+            String handler,
             String checksum) {
 
         if (schemaVersion != SCHEMA_VERSION) {
@@ -86,6 +93,9 @@ public final class CacheBundleState implements Serializable {
         this.filterFlags = freeze(filterFlags);
         this.genderMapping = freeze(genderMapping);
         this.typeDulMapping = freeze(typeDulMapping);
+        this.ruleDictionaries = ruleDictionaries == null
+                ? Collections.unmodifiableMap(new LinkedHashMap<>())
+                : freeze(ruleDictionaries);
         this.handler = handler == null ? "flink" : handler.trim();
 
         if (!this.handler.equals("flink") 
@@ -107,6 +117,7 @@ public final class CacheBundleState implements Serializable {
             Map<String, Boolean> flags, 
             Map<String, String> genders,
             Map<String, String> duls, 
+            Map<String, String> dictionaries,
             String handler) {
 
         CacheBundleState unsigned = 
@@ -122,7 +133,8 @@ public final class CacheBundleState implements Serializable {
                         flags, 
                         genders, 
                         duls, 
-                        handler, 
+                        dictionaries,
+                        handler,
                         null
                 );
 
@@ -135,7 +147,7 @@ public final class CacheBundleState implements Serializable {
     public CacheBundleState withRules(String rulesVersion, Map<String, byte[]> codes, String newHandler) {
         return create(rulesVersion, politicsVersion, codes,
                 dataset2ControlArea, controlAreaRules, errorMessages, datasetExclusion,
-                filterFlags, genderMapping, typeDulMapping, newHandler);
+                filterFlags, genderMapping, typeDulMapping, ruleDictionaries, newHandler);
     }
 
     /** Used only to compose a subsequent full cache update, not on handler-only notifications. */
@@ -143,7 +155,7 @@ public final class CacheBundleState implements Serializable {
         if (handler.equals(nextHandler)) return this;
         return create(compiledRulesVersion, politicsVersion, classNameToBytecode,
                 dataset2ControlArea, controlAreaRules, errorMessages, datasetExclusion,
-                filterFlags, genderMapping, typeDulMapping, nextHandler);
+                filterFlags, genderMapping, typeDulMapping, ruleDictionaries, nextHandler);
     }
 
     CacheBundleState withChecksum(String sum) {
@@ -158,7 +170,8 @@ public final class CacheBundleState implements Serializable {
                 datasetExclusion, 
                 filterFlags, 
                 genderMapping, 
-                typeDulMapping, 
+                typeDulMapping,
+                ruleDictionaries,
                 handler, 
                 sum
         );
@@ -278,6 +291,10 @@ public final class CacheBundleState implements Serializable {
 
     public Map<String,String> typeDulMapping() { 
         return typeDulMapping; 
+    }
+
+    public Map<String,String> ruleDictionaries() {
+        return ruleDictionaries;
     }
 
     public String handler() { 

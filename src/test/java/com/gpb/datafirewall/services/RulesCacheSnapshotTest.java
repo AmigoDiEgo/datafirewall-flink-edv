@@ -65,6 +65,7 @@ class RulesCacheSnapshotTest {
                 Map.of("area-v2", false),
                 Map.of("FEMALE", "2"),
                 Map.of("BIRTH_CERTIFICATE", "27"),
+                Map.of(),
                 "20"
         );
 

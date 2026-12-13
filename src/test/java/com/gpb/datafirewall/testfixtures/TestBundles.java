@@ -20,7 +20,7 @@ public final class TestBundles {
             }
             return CacheBundleState.create(Long.toString(epoch), "8", Map.of(RULE, bytes),
                     Map.of("DS", "CA"), Map.of("CA", Map.of("field", Set.of(referencedRule))),
-                    Map.of(), Map.of(), Map.of("CA", false), Map.of(), Map.of(), "flink");
+                    Map.of(), Map.of(), Map.of("CA", false), Map.of(), Map.of(), Map.of(), "flink");
         } catch (IOException ex) { throw new IllegalStateException(ex); }
     }
 }

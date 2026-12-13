@@ -85,7 +85,32 @@ public final class CacheBootstrapService {
                 converter.toSetMap(cache("politics_dataset_exclusion_", politics), "datasetExclusion"),
                 converter.toBooleanMap(cache("politics_filter_flag_", politics), "filterFlag"),
                 converter.toStringMap(cache("gender_mapping_", politics), "genderMapping"),
-                converter.toStringMap(cache("type_dul_mapping_", politics), "typeDulMapping"), handler);
+                converter.toStringMap(cache("type_dul_mapping_", politics), "typeDulMapping"),
+                ruleDictionaries(politics), handler);
+    }
+
+    /**
+     * Dictionaries are optional for backwards compatibility: an environment whose
+     * spring side has not published {@code rule_dictionaries_<politics>} yet simply
+     * yields an empty dictionary map.
+     */
+    private Map<String, String> ruleDictionaries(String politics) {
+        String fullName = "rule_dictionaries_" + politics;
+        try {
+            CacheResponseDto<String, Object> response = api.getVersionedCache(fullName);
+            if (response == null || response.getCache() == null
+                    || !fullName.equals(response.getCacheName())) {
+                return Map.of();
+            }
+            return converter.toStringMap(response.getCache(), fullName);
+        } catch (RuntimeException failure) {
+            com.gpb.datafirewall.config.CacheApiException api =
+                    com.gpb.datafirewall.config.CacheApiException.find(failure);
+            if (api != null && api.versionUnavailable()) {
+                return Map.of();
+            }
+            throw failure;
+        }
     }
 
     private Map<String, byte[]> bytecodes(String version) {

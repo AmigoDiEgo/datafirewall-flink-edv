@@ -78,6 +78,66 @@ public final class CachePayloadConverter {
         return convertPayload(payload, cacheName, mapStringSetStringType);
     }
 
+    /**
+     * Decodes the {@code rule_dictionaries} cache payload.
+     *
+     * <p>Spring writes {@code dictionaryCode -> JSON-array-of-item_value}.
+     * Here the JSON is parsed once into {@code code -> list(fieldMap)}, so at
+     * check time no JSON parsing happens.</p>
+     */
+    public Map<String, java.util.List<Map<String, String>>> toDictionaryMap(
+            Map<String, Object> payload,
+            String cacheName
+    ) {
+        if (payload == null) {
+            throw new IllegalStateException("Payload is null for cache " + cacheName);
+
+        }
+        JavaType listMapType = mapper.getTypeFactory().constructCollectionType(
+                java.util.List.class,
+                mapper.getTypeFactory().constructMapType(
+                        LinkedHashMap.class, String.class, String.class)
+        );
+
+        Map<String, java.util.List<Map<String, String>>> result =
+                new LinkedHashMap<>(capacityFor(payload.size()));
+
+        for (Map.Entry<String, Object> entry : payload.entrySet()) {
+            String code = entry.getKey();
+            Object raw = entry.getValue();
+            if (code == null) {
+                throw new IllegalStateException("Null dictionary code in cache " + cacheName);
+            }
+            if (raw == null) {
+                throw new IllegalStateException(
+                        "Null value for dictionary '" + code + "' in cache " + cacheName);
+            }
+
+            java.util.List<Map<String, String>> items;
+            if (raw instanceof String json) {
+                try {
+                    items = mapper.readValue(json, listMapType);
+                } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+                    throw new IllegalStateException(
+                            "Cannot parse dictionary JSON for code '" + code
+                                    + "' in cache " + cacheName, ex);
+                }
+            } else {
+                items = mapper.convertValue(raw, listMapType);
+            }
+
+            java.util.List<Map<String, String>> frozen = new java.util.ArrayList<>(items.size());
+            for (Map<String, String> item : items) {
+                frozen.add(item == null
+                        ? Map.of()
+                        : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(item)));
+            }
+            result.put(code, java.util.Collections.unmodifiableList(frozen));
+        }
+
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
     private <V> Map<String, V> convertPayload(
             Map<String, Object> payload,
             String cacheName,

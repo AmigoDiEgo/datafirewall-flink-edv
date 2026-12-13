@@ -1,10 +1,16 @@
 package com.gpb.datafirewall.services;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gpb.datafirewall.bundle.CacheBundleState;
+import com.gpb.datafirewall.model.DictionaryRuntime;
 import com.gpb.datafirewall.model.Rule;
 import com.gpb.datafirewall.rule.RulesReloader;
 import org.apache.flink.api.java.utils.ParameterTool;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -20,11 +26,16 @@ public final class RulesCacheRuntime implements AutoCloseable {
     private final AtomicReference<PreparedRuntime> active =
             new AtomicReference<>(new PreparedRuntime(RulesCacheSnapshot.empty(), DynamicHandler.FLINK));
 
+    private final ObjectMapper mapper;
     private final RulesReloader reloader = new RulesReloader();
+    private static final TypeReference<List<Map<String, String>>> DICTIONARY_ITEMS =
+            new TypeReference<List<Map<String, String>>>() {};
 
     public RulesCacheRuntime(
             ObjectMapper mapper,
-            String jwt) { /* compatibility */ }
+            String jwt) {
+        this.mapper = mapper == null ? new ObjectMapper() : mapper;
+    }
 
     public void open(ParameterTool pt) { /* no remote initialization */ }
 
@@ -37,6 +48,9 @@ public final class RulesCacheRuntime implements AutoCloseable {
                 );
 
         validateReferences(bundle, prepared.rules());
+        Map<String, List<Map<String, String>>> dictionaries = parseDictionaries(bundle.ruleDictionaries());
+        // Compiled rule bytecode reads through this static holder; install before activation.
+        DictionaryRuntime.install(dictionaries);
         return new RulesCacheSnapshot(
                 prepared.rules(),
                 bundle.dataset2ControlArea(),
@@ -46,9 +60,36 @@ public final class RulesCacheRuntime implements AutoCloseable {
                 bundle.filterFlags(),
                 bundle.genderMapping(),
                 bundle.typeDulMapping(),
+                dictionaries,
                 prepared.version(),
                 bundle.politicsVersion()
         );
+    }
+
+    private Map<String, List<Map<String, String>>> parseDictionaries(Map<String, String> encoded) {
+        if (encoded == null || encoded.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<Map<String, String>>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : encoded.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                throw new IllegalArgumentException("Null dictionary entry for code " + entry.getKey());
+            }
+            List<Map<String, String>> items;
+            try {
+                items = mapper.readValue(entry.getValue(), DICTIONARY_ITEMS);
+            } catch (Exception ex) {
+                throw new IllegalArgumentException("Cannot parse dictionary JSON for code " + entry.getKey(), ex);
+            }
+            List<Map<String, String>> frozen = new ArrayList<>(items.size());
+            for (Map<String, String> item : items) {
+                frozen.add(item == null
+                        ? Collections.emptyMap()
+                        : Collections.unmodifiableMap(new LinkedHashMap<>(item)));
+            }
+            result.put(entry.getKey(), Collections.unmodifiableList(frozen));
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private static void validateReferences(CacheBundleState bundle, Map<String, Rule> rules) {

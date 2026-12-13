@@ -25,7 +25,7 @@ import org.apache.flink.core.memory.DataOutputView;
 public final class CacheBundleStateSerializer extends TypeSerializer<CacheBundleState> {
     private static final long serialVersionUID = 1L;
     private static final int MAGIC = 0x43424E44; // CBND
-    private static final int WIRE_VERSION = 2;
+    private static final int WIRE_VERSION = 3;
     private static final int MAX_LENGTH = 256 * 1024 * 1024;
     private static final int MAX_COLLECTION = 1_000_000;
 
@@ -80,13 +80,14 @@ public final class CacheBundleStateSerializer extends TypeSerializer<CacheBundle
             Map<String, Boolean> flags = readBooleans(p);
             Map<String, String> genders = readStringMap(p);
             Map<String, String> duls = readStringMap(p);
+            Map<String, String> dictionaries = readStringMap(p);
             if (p.available() != 0) {
                 throw new IOException("Trailing payload data");
             }
 
             CacheBundleState bundle = new CacheBundleState(
                     schemaVersion, compiled, politics, bytecodes, dataset, rules, errors,
-                    excluded, flags, genders, duls, handler, checksum);
+                    excluded, flags, genders, duls, dictionaries, handler, checksum);
             bundle.verify();
             return bundle;
         } catch (IOException e) {
@@ -126,6 +127,7 @@ public final class CacheBundleStateSerializer extends TypeSerializer<CacheBundle
         writeBooleans(out, b.filterFlags());
         writeStringMap(out, b.genderMapping());
         writeStringMap(out, b.typeDulMapping());
+        writeStringMap(out, b.ruleDictionaries());
         out.flush();
         if (bytes.size() > MAX_LENGTH) {
             throw new IOException("Cache bundle exceeds " + MAX_LENGTH + " bytes");

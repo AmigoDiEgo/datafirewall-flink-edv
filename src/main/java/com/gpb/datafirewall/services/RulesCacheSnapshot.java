@@ -2,9 +2,11 @@ package com.gpb.datafirewall.services;
 
 import com.gpb.datafirewall.model.Rule;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +34,7 @@ public final class RulesCacheSnapshot {
     private final Map<String, Boolean> filterFlagsByControlArea;
     private final Map<String, String> genderMapping;
     private final Map<String, String> typeDulMapping;
+    private final Map<String, List<Map<String, String>>> ruleDictionaries;
     private final String compiledRulesVersion;
     private final String politicsVersion;
 
@@ -59,6 +62,36 @@ public final class RulesCacheSnapshot {
                 filterFlagsByControlArea,
                 genderMapping,
                 typeDulMapping,
+                Map.of(),
+                compiledRulesVersion,
+                politicsVersion,
+                null
+        );
+    }
+
+    public RulesCacheSnapshot(
+            Map<String, Rule> compiledRules,
+            Map<String, String> dataset2ControlArea,
+            Map<String, Map<String, Set<String>>> controlAreaRules,
+            Map<String, Map<String, String>> errorMessagesByRule,
+            Map<String, Set<String>> excludedBlocksByControlArea,
+            Map<String, Boolean> filterFlagsByControlArea,
+            Map<String, String> genderMapping,
+            Map<String, String> typeDulMapping,
+            Map<String, List<Map<String, String>>> ruleDictionaries,
+            String compiledRulesVersion,
+            String politicsVersion
+    ) {
+        this(
+                compiledRules,
+                dataset2ControlArea,
+                controlAreaRules,
+                errorMessagesByRule,
+                excludedBlocksByControlArea,
+                filterFlagsByControlArea,
+                genderMapping,
+                typeDulMapping,
+                ruleDictionaries,
                 compiledRulesVersion,
                 politicsVersion,
                 null
@@ -74,6 +107,7 @@ public final class RulesCacheSnapshot {
             Map<String, Boolean> filterFlagsByControlArea,
             Map<String, String> genderMapping,
             Map<String, String> typeDulMapping,
+            Map<String, List<Map<String, String>>> ruleDictionaries,
             String compiledRulesVersion,
             String politicsVersion,
             Map<String, Set<String>> preparedReferencedFieldsByRule
@@ -86,6 +120,7 @@ public final class RulesCacheSnapshot {
         this.filterFlagsByControlArea = safeMap(filterFlagsByControlArea);
         this.genderMapping = safeMap(genderMapping);
         this.typeDulMapping = safeMap(typeDulMapping);
+        this.ruleDictionaries = freezeNestedLists(ruleDictionaries);
         this.compiledRulesVersion = compiledRulesVersion;
         this.politicsVersion = politicsVersion;
 
@@ -145,6 +180,10 @@ public final class RulesCacheSnapshot {
         return typeDulMapping;
     }
 
+    public Map<String, List<Map<String, String>>> ruleDictionaries() {
+        return ruleDictionaries;
+    }
+
     public String compiledRulesVersion() {
         return compiledRulesVersion;
     }
@@ -202,6 +241,7 @@ public final class RulesCacheSnapshot {
                 filterFlagsByControlArea,
                 genderMapping,
                 typeDulMapping,
+                ruleDictionaries,
                 newCompiledRulesVersion,
                 politicsVersion
         );
@@ -215,6 +255,7 @@ public final class RulesCacheSnapshot {
             Map<String, Boolean> newFilterFlagsByControlArea,
             Map<String, String> newGenderMapping,
             Map<String, String> newTypeDulMapping,
+            Map<String, List<Map<String, String>>> newRuleDictionaries,
             String newPoliticsVersion
     ) {
         // Набор скомпилированных правил не менялся, поэтому индекс ruleId ->
@@ -229,6 +270,7 @@ public final class RulesCacheSnapshot {
                 newFilterFlagsByControlArea,
                 newGenderMapping,
                 newTypeDulMapping,
+                newRuleDictionaries,
                 compiledRulesVersion,
                 newPoliticsVersion,
                 referencedFieldsByRule
@@ -371,6 +413,24 @@ public final class RulesCacheSnapshot {
         if (m == null) return Map.of();
         Map<String, Map<String, String>> result = new LinkedHashMap<>();
         m.forEach((k, v) -> result.put(k, safeMap(v)));
+        return Collections.unmodifiableMap(result);
+    }
+
+    private static Map<String, List<Map<String, String>>> freezeNestedLists(
+            Map<String, List<Map<String, String>>> m) {
+        if (m == null) return Map.of();
+        Map<String, List<Map<String, String>>> result = new LinkedHashMap<>();
+        m.forEach((k, v) -> {
+            if (v == null) {
+                result.put(k, List.of());
+                return;
+            }
+            List<Map<String, String>> items = new ArrayList<>(v.size());
+            for (Map<String, String> item : v) {
+                items.add(safeMap(item));
+            }
+            result.put(k, Collections.unmodifiableList(items));
+        });
         return Collections.unmodifiableMap(result);
     }
 }

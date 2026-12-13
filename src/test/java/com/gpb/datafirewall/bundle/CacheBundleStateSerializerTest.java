@@ -27,6 +27,7 @@ class CacheBundleStateSerializerTest {
                 Map.of("CA", true),
                 Map.of("M", "Male"),
                 Map.of("ID", "Passport"),
+                Map.of("TIN", "[{\"countryCode\":\"AL\",\"regex\":\"^A\\\\d{8}[A-Z]$\"}]"),
                 "flink");
     }
 
